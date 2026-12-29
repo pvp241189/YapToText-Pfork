@@ -10,8 +10,9 @@ concurrency:
 
 jobs:
   build:
-    # Intel macOS 26 runners currently acquire far more reliably than Apple silicon
+    # Intel macOS 26 runners currently acquire more reliably than Apple silicon
     # runners, and they ship Xcode 26.6. The app itself is still built for arm64.
+    # Retriggered after hosted-runner acquisition failures on 2026-12-29.
     runs-on: macos-26-intel
     timeout-minutes: 90
     steps:
