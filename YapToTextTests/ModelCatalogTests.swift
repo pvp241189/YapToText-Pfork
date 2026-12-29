@@ -26,11 +26,24 @@ final class ModelCatalogTests: XCTestCase {
 
     func testDownloadableEntriesAreWellFormed() {
         for model in ModelCatalog.all where !model.isBuiltIn {
-            XCTAssertNotNil(model.downloadURL, "\(model.id) missing downloadURL")
+            if model.runtime != .tinyasr {
+                XCTAssertNotNil(model.downloadURL, "\(model.id) missing downloadURL")
+            }
             XCTAssertFalse((model.fileName ?? "").isEmpty, "\(model.id) missing fileName")
             XCTAssertGreaterThan(model.sizeMB, 0, "\(model.id) has no size")
             XCTAssertTrue((1...5).contains(model.quality), "\(model.id) quality out of range")
         }
+    }
+
+    func testTinyASRIsCataloguedAlongsideWhisper() {
+        guard let tiny = ModelCatalog.all.first(where: { $0.id == "tinyasr-en-ru-uk" }) else {
+            return XCTFail("TinyASR catalog entry missing")
+        }
+        XCTAssertEqual(tiny.runtime, .tinyasr)
+        XCTAssertEqual(tiny.kind, .speech)
+        XCTAssertEqual(tiny.fileName, "en-ru-uk.tzf")
+        XCTAssertEqual(tiny.license, "Apache-2.0")
+        XCTAssertTrue(ModelCatalog.all.contains { $0.runtime == .whisperCpp })
     }
 
     func testWhisperURLsPointAtHuggingFaceAndContainFile() {

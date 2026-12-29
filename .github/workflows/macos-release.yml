@@ -1,0 +1,123 @@
+name: macOS Release
+
+on:
+  push:
+    branches:
+      - main
+      - "cursor/**"
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Select Xcode 26+
+        run: |
+          set -euo pipefail
+          sudo xcode-select -s /Applications/Xcode.app
+          xcodebuild -version
+          python3 - <<'PY'
+          import subprocess, re, sys
+          out = subprocess.check_output(["xcodebuild", "-version"], text=True)
+          m = re.search(r"Xcode (\d+)", out)
+          if not m or int(m.group(1)) < 26:
+              sys.exit(f"Xcode 26+ required, got:\n{out}")
+          PY
+
+      - name: Install current stable Rust
+        run: |
+          set -euo pipefail
+          if ! command -v rustup >/dev/null 2>&1; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain stable
+          fi
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          . "$HOME/.cargo/env"
+          rustup toolchain install stable
+          rustup default stable
+          rustc --version
+          cargo --version
+
+      - name: Prepare TinyASR
+        run: |
+          set -euo pipefail
+          chmod +x Scripts/prepare-tinyasr.sh Scripts/bundle-tinyasr.sh
+          Scripts/prepare-tinyasr.sh
+
+      - name: Build Release arm64
+        run: |
+          set -euo pipefail
+          xcodebuild \
+            -project YapToText.xcodeproj \
+            -scheme YapToText \
+            -configuration Release \
+            -destination "platform=macOS,arch=arm64" \
+            -derivedDataPath build \
+            ARCHS=arm64 \
+            ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGN_IDENTITY="-" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=YES \
+            build
+
+      - name: Ad-hoc sign
+        run: |
+          set -euo pipefail
+          APP="build/Build/Products/Release/YapToText.app"
+          codesign --force --deep --sign - --entitlements YapToText.entitlements "$APP"
+          codesign --verify --verbose "$APP"
+          BUNDLE_ID="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Contents/Info.plist")"
+          test "$BUNDLE_ID" = "YapToText"
+          test -f "$APP/Contents/Resources/Models/en-ru-uk.tzf"
+          test -f "$APP/Contents/Resources/Models/silero_vad.onnx"
+          test -f "$APP/Contents/Resources/Licenses/TinyASR-LICENSE"
+          # Large Whisper / cleanup models must stay out of this CI artifact.
+          if [ -f "$APP/Contents/Resources/Models/ggml-large-v3-turbo-q5_0.bin" ]; then
+            echo "Whisper model was bundled unexpectedly" >&2
+            exit 1
+          fi
+
+      - name: Unit tests
+        run: |
+          set -euo pipefail
+          xcodebuild \
+            -project YapToText.xcodeproj \
+            -scheme YapToText \
+            -configuration Debug \
+            -destination "platform=macOS,arch=arm64" \
+            -derivedDataPath build \
+            ARCHS=arm64 \
+            CODE_SIGN_IDENTITY="-" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=YES \
+            test
+
+      - name: TinyASR smoke test
+        run: |
+          set -euo pipefail
+          SAMPLE_OGG="tinyasr-ru.ogg"
+          SAMPLE_WAV="tinyasr-ru.wav"
+          curl -fsSL -A "YapToTextCI/1.0" -o "$SAMPLE_OGG" \
+            "https://commons.wikimedia.org/wiki/Special:FilePath/Ru,%20Википедия,%20свободная%20энциклопедия.ogg"
+          afconvert -f WAVE -d LEI16@16000 -c 1 "$SAMPLE_OGG" "$SAMPLE_WAV"
+          cc -O2 -I Vendor/tinyasr-build/include -o tinyasr-smoke Scripts/tinyasr-smoke.c \
+            Vendor/tinyasr-build/libtinyasr.a -lc++ -lpthread
+          ./tinyasr-smoke Vendor/tinyasr-models/en-ru-uk.tzf Vendor/tinyasr-models/silero_vad.onnx "$SAMPLE_WAV" ru | tee smoke.out
+          grep -E "Википед|энциклопед|свободн" smoke.out
+
+      - name: Zip app with ditto
+        run: |
+          set -euo pipefail
+          ditto -c -k --keepParent "build/Build/Products/Release/YapToText.app" "YapToText-arm64.zip"
+          ls -lh YapToText-arm64.zip
+
+      - name: Upload YapToText.app
+        uses: actions/upload-artifact@v4
+        with:
+          name: YapToText-arm64
+          path: YapToText-arm64.zip
+          if-no-files-found: error

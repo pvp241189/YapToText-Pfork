@@ -25,7 +25,9 @@ Website: [yaptotext.com](https://yaptotext.com/), with [install steps](https://y
 
 Tap Right Command anywhere on your Mac, say what you want to write, and tap again. The
 speech model (Whisper Large v3 Turbo) and the cleanup model (Phi-3.5 Mini) both ship
-inside the app, so it works offline from the first launch. Auto mode reads each dictation
+inside the app, so it works offline from the first launch. This fork also bundles TinyASR
+as an optional faster speech model for English, Russian, and Ukrainian; pick it on the
+AI Models page. Auto mode reads each dictation
 and shapes it for where it is going, Quick Edit rewrites any selected text by voice, and
 everything else in the sidebar is optional.
 

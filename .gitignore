@@ -12,6 +12,12 @@ Marketing/*
 !Marketing/posters/
 Scripts/*
 !Scripts/release-homebrew.sh
+!Scripts/prepare-tinyasr.sh
+!Scripts/bundle-tinyasr.sh
+!Scripts/tinyasr-smoke.c
+Vendor/tinyasr/
+Vendor/tinyasr-build/
+Vendor/tinyasr-models/
 DESIGN.md
 Store/
 

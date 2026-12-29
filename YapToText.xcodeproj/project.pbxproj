@@ -82,10 +82,12 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = 1A0000000000000000000009 /* Build configuration list for PBXNativeTarget "YapToText" */;
 			buildPhases = (
+				4T0000000000000000000001 /* Prepare TinyASR */,
 				1A000000000000000000000C /* Sources */,
 				1A000000000000000000000D /* Frameworks */,
 				1A000000000000000000000E /* Resources */,
 				1A00000000000000000000B1 /* Bundle AI models */,
+				4T0000000000000000000002 /* Bundle TinyASR models */,
 			);
 			buildRules = (
 			);
@@ -211,6 +213,36 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXShellScriptBuildPhase section */
+		4T0000000000000000000001 /* Prepare TinyASR */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputPaths = (
+			);
+			name = "Prepare TinyASR";
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "\"$SRCROOT/Scripts/prepare-tinyasr.sh\"\n";
+		};
+		4T0000000000000000000002 /* Bundle TinyASR models */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputPaths = (
+			);
+			name = "Bundle TinyASR models";
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "\"$SRCROOT/Scripts/bundle-tinyasr.sh\"\n";
+		};
 		1A00000000000000000000B1 /* Bundle AI models */ = {
 			isa = PBXShellScriptBuildPhase;
 			alwaysOutOfDate = 1;
@@ -336,9 +368,24 @@
 				);
 				MARKETING_VERSION = 1.5.4;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				HEADER_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(SRCROOT)/Vendor/tinyasr-build/include",
+					"$(SRCROOT)/Vendor/tinyasr/include",
+				);
+				LIBRARY_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(SRCROOT)/Vendor/tinyasr-build",
+				);
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-ltinyasr",
+					"-lc++",
+				);
 				PRODUCT_BUNDLE_IDENTIFIER = YapToText;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_OBJC_BRIDGING_HEADER = "Config/YapToText-Bridging-Header.h";
 				SWIFT_VERSION = 5.0;
 			};
 			name = Debug;
@@ -370,9 +417,24 @@
 				);
 				MARKETING_VERSION = 1.5.4;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				HEADER_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(SRCROOT)/Vendor/tinyasr-build/include",
+					"$(SRCROOT)/Vendor/tinyasr/include",
+				);
+				LIBRARY_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(SRCROOT)/Vendor/tinyasr-build",
+				);
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-ltinyasr",
+					"-lc++",
+				);
 				PRODUCT_BUNDLE_IDENTIFIER = YapToText;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_OBJC_BRIDGING_HEADER = "Config/YapToText-Bridging-Header.h";
 				SWIFT_VERSION = 5.0;
 			};
 			name = Release;

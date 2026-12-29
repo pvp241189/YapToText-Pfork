@@ -754,6 +754,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // locks the engines run under).
         memoryPressureSource.setEventHandler { [weak self] in
             WhisperEngine.evictCachedContext()
+            TinyASREngine.evictCachedModels()
             LlamaEngine.evictCachedModel()
             // Don't let the very next keystroke reload gigabytes while the system is
             // still starved - the activity re-warm stands down for a few minutes.
