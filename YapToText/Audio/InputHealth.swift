@@ -75,7 +75,7 @@ enum InputHealth {
     /// user has not already been told today. nil the rest of the time.
     static func pendingDiagnosis() -> Diagnosis? {
         guard let d = diagnose() else { return nil }
-        let ud = UserDefaults.standard
+        let ud = AppDefaults.standard
         if let last = ud.object(forKey: noticeKey) as? Date,
            Date().timeIntervalSince(last) < noticeInterval { return nil }
         ud.set(Date(), forKey: noticeKey)
@@ -151,12 +151,12 @@ enum InputHealth {
                       median(recent.map(\.snr)), median(recent.map(\.peak)), recent.count)
     }
 
-    static func reset() { UserDefaults.standard.removeObject(forKey: key) }
+    static func reset() { AppDefaults.standard.removeObject(forKey: key) }
 
     // MARK: Storage
 
     private static func load() -> [Sample] {
-        guard let d = UserDefaults.standard.data(forKey: key),
+        guard let d = AppDefaults.standard.data(forKey: key),
               let s = try? JSONDecoder().decode([Sample].self, from: d) else { return [] }
         return s
     }
@@ -164,7 +164,7 @@ enum InputHealth {
     private static func save(_ s: [Sample]) {
         guard !AppSettings.writesSuspended,
               let d = try? JSONEncoder().encode(s) else { return }
-        UserDefaults.standard.set(d, forKey: key)
+        AppDefaults.standard.set(d, forKey: key)
     }
 
     private static func median(_ v: [Double]) -> Double {

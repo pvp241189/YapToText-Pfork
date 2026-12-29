@@ -735,7 +735,7 @@ final class AudioRecorder: @unchecked Sendable {
         // and spent seconds climbing to ~10x on this mic - the muted first-ever waveform.
         // The last converged gain is remembered and restored, clamped conservatively.
         if agcGain <= 1.01 {
-            let saved = UserDefaults.standard.double(forKey: "agc.lastGain")
+            let saved = AppDefaults.standard.double(forKey: "agc.lastGain")
             if saved > 1 { agcGain = Float(min(saved, Double(maxAutoGain) * 0.75)) }
         }
         agcGain = min(max(agcGain, 1.0), maxAutoGain * 0.75)
@@ -1037,7 +1037,7 @@ final class AudioRecorder: @unchecked Sendable {
         sessionBufferCB = nil
         sessionLock.unlock()   // the RESIDENT tap stays installed - the stream keeps pulling
         // Remember the converged gain for the NEXT LAUNCH's first dictation.
-        if agcGain > 1.01 { UserDefaults.standard.set(Double(agcGain), forKey: "agc.lastGain") }
+        if agcGain > 1.01 { AppDefaults.standard.set(Double(agcGain), forKey: "agc.lastGain") }
         if usingDirectInput {
             // Direct capture has no warm route to keep: the unit is stopped off the main thread
             // (AudioOutputUnitStop can wait on a Bluetooth device) and the session ends here.

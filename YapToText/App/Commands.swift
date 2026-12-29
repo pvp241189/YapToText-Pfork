@@ -22,8 +22,15 @@ struct AppCommands: Commands {
                 .keyboardShortcut("y", modifiers: .command)
         }
 
-        CommandMenu("Dictation") {
-            Button("Toggle Dictation") { state.controller.toggle() }
+        // Scripts find this menu by the exact English titles "Dictation" and
+        // "Toggle Dictation". Keep those strings verbatim so a translated UI
+        // cannot rename them.
+        CommandMenu(Text(verbatim: "Dictation")) {
+            Button {
+                state.controller.toggle()
+            } label: {
+                Text(verbatim: "Toggle Dictation")
+            }
                 .keyboardShortcut(.space, modifiers: [.command, .option])
             Button("Pause / Resume") { state.controller.togglePause() }
                 .keyboardShortcut("p", modifiers: [.command, .option])

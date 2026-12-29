@@ -34,7 +34,7 @@ final class TipJarService: ObservableObject {
     private static let tipCountKey = "YapToText.tipCount"
 
     private init() {
-        totalTipsCount = UserDefaults.standard.integer(forKey: Self.tipCountKey)
+        totalTipsCount = AppDefaults.standard.integer(forKey: Self.tipCountKey)
         transactionListener = listenForTransactions()
     }
 
@@ -111,7 +111,7 @@ final class TipJarService: ObservableObject {
 
     private func incrementTipCount() {
         totalTipsCount += 1
-        UserDefaults.standard.set(totalTipsCount, forKey: Self.tipCountKey)
+        AppDefaults.standard.set(totalTipsCount, forKey: Self.tipCountKey)
     }
 }
 

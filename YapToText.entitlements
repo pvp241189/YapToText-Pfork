@@ -2,19 +2,14 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<!-- YapToText ships SANDBOXED so it is eligible for the Mac App Store and is
-	     positioned as an accessibility (assistive voice input) tool. System-wide text
-	     insertion still works because TextInserter posts synthetic key events to the HID
-	     event tap (.cghidEventTap), which the sandbox permits and which injects below the
-	     WindowServer's Accessibility-trust filter (the same technique Karabiner /
-	     BetterMouse / InputConfig use). Because of that, Accessibility permission is
-	     OPTIONAL: dictation + insertion work without it; granting it only unlocks reading
-	     selected text and richer per-app context. For the non-sandboxed Developer ID
-	     variant (which can also read other apps' UI via the Accessibility API), set
-	     app-sandbox to false. -->
+	<!-- Local ad-hoc build: App Sandbox is off so this copy can read the existing
+	     App Store container at ~/Library/Containers/YapToText. Data paths are
+	     pinned in AppStorage rather than relying on the sandbox redirect. -->
 	<key>com.apple.security.app-sandbox</key>
-	<true/>
-	<!-- Microphone: the one required permission (to hear you). -->
+	<false/>
+	<!-- Microphone TCC still requires NSMicrophoneUsageDescription. Keep the
+	     audio-input entitlement so a later re-sign with hardened runtime can
+	     still open the mic. -->
 	<key>com.apple.security.device.audio-input</key>
 	<true/>
 	<!-- Download optional speech / language models. -->
@@ -23,11 +18,6 @@
 	<!-- Export history and import model files the user picks. -->
 	<key>com.apple.security.files.user-selected.read-write</key>
 	<true/>
-	<!-- Ask Music its REAL player state (playing vs paused) and pause/resume it
-	     precisely. The warm-output-unit heuristic could not tell paused Music from
-	     playing Music, and the global media key it fired routed to the wrong app
-	     (started paused music instead of pausing playback). Playback-scoped scripting
-	     access only - no library access. -->
 	<key>com.apple.security.scripting-targets</key>
 	<dict>
 		<key>com.apple.Music</key>
@@ -36,6 +26,10 @@
 		</array>
 	</dict>
 	<key>com.apple.security.automation.apple-events</key>
+	<true/>
+	<!-- Lets a self-signed re-sign load code without library-validation failures
+	     if hardened runtime is enabled later. This build leaves hardened runtime off. -->
+	<key>com.apple.security.cs.disable-library-validation</key>
 	<true/>
 </dict>
 </plist>

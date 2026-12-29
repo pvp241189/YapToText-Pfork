@@ -24,10 +24,10 @@ enum AppReset {
         if let id = Bundle.main.bundleIdentifier {
             // The menu bar icon's slot is where the user dragged it, not app data: keep it, or
             // the fresh item lands at the hidden far-left end of a crowded menu bar.
-            let slot = UserDefaults.standard.object(forKey: AppDelegate.statusPositionKey)
-            UserDefaults.standard.removePersistentDomain(forName: id)
-            if let slot { UserDefaults.standard.set(slot, forKey: AppDelegate.statusPositionKey) }
-            UserDefaults.standard.synchronize()
+            let slot = AppDefaults.standard.object(forKey: AppDelegate.statusPositionKey)
+            AppDefaults.standard.removePersistentDomain(forName: id)
+            if let slot { AppDefaults.standard.set(slot, forKey: AppDelegate.statusPositionKey) }
+            AppDefaults.standard.synchronize()
         }
         yapdiag("reset: erased app data (models \(includingModels ? "erased" : "kept")); relaunching")
         relaunch()

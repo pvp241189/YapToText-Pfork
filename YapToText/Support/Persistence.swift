@@ -1,8 +1,11 @@
 import Foundation
 
-/// Tiny JSON-file store under ~/Library/Application Support/YapToText/.
-/// Everything the user owns (modes, vocabulary, history) lives here as
-/// human-readable JSON so it can be inspected, backed up, or edited by hand.
+/// Tiny JSON-file store under the YapToText Application Support folder.
+/// This local build is not sandboxed, so the folder is pinned to the App Store
+/// container path that already holds the user's history, audio, and models:
+/// ~/Library/Containers/YapToText/Data/Library/Application Support/YapToText
+/// Isolated launches can redirect that root with YAPTOTEXT_DATA_ROOT or
+/// --yap-data-root.
 enum Persistence {
     /// Tests point this at a temporary folder so they never read or write real user data.
     static var overrideDirectory: URL?
@@ -12,8 +15,7 @@ enum Persistence {
         if let overrideDirectory {
             dir = overrideDirectory
         } else {
-            let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-            dir = base.appendingPathComponent("YapToText", isDirectory: true)
+            dir = AppStorage.applicationSupportDirectory
         }
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir

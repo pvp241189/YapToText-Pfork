@@ -22,7 +22,7 @@ enum AppLanguage {
     /// app's own domain only, so the system list never counts as a choice.
     static var chosen: String? {
         guard let id = Bundle.main.bundleIdentifier,
-              let list = UserDefaults.standard.persistentDomain(forName: id)?[key] as? [String],
+              let list = AppDefaults.standard.persistentDomain(forName: id)?[key] as? [String],
               let first = list.first else { return nil }
         if codes.contains(first) { return first }
         let base = Locale(identifier: first).language.languageCode?.identifier
@@ -43,8 +43,8 @@ enum AppLanguage {
 
     /// Stores the choice for the next launch (nil follows the system).
     static func choose(_ code: String?) {
-        if let code { UserDefaults.standard.set([code], forKey: key) }
-        else { UserDefaults.standard.removeObject(forKey: key) }
+        if let code { AppDefaults.standard.set([code], forKey: key) }
+        else { AppDefaults.standard.removeObject(forKey: key) }
     }
 
     /// Set while a language change is restarting the app.

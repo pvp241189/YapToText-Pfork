@@ -532,7 +532,7 @@ enum InsertionContext {
     /// or busy moment, not an inability, and earns the delivery-time retry.
     static func hasAnswered(bundleID: String?) -> Bool {
         guard let b = bundleID else { return false }
-        return UserDefaults.standard.bool(forKey: answeredKey(b))
+        return AppDefaults.standard.bool(forKey: answeredKey(b))
     }
     private static func probeKey(_ b: String) -> String { "insertctx.probeanswers." + b }
     /// Has this app ever answered the selection check (a Cmd+C on whatever is selected,
@@ -540,7 +540,7 @@ enum InsertionContext {
     /// text views stay silent on an empty selection, so their silence means nothing.
     static func probeAnswers(bundleID: String?) -> Bool {
         guard let b = bundleID else { return false }
-        return UserDefaults.standard.bool(forKey: probeKey(b))
+        return AppDefaults.standard.bool(forKey: probeKey(b))
     }
     /// Browsers and Safari web apps always bump the pasteboard on a copy, selection or not,
     /// so they count from the first dictation; any other app counts once it has answered a
@@ -550,8 +550,8 @@ enum InsertionContext {
         return isBrowser(b) || probeAnswers(bundleID: b)
     }
     private static func recordProbeAnswer(bundleID: String?) {
-        guard let b = bundleID, !UserDefaults.standard.bool(forKey: probeKey(b)) else { return }
-        UserDefaults.standard.set(true, forKey: probeKey(b))
+        guard let b = bundleID, !AppDefaults.standard.bool(forKey: probeKey(b)) else { return }
+        AppDefaults.standard.set(true, forKey: probeKey(b))
     }
     private static func blankKey(_ b: String) -> String { "insertctx.blank." + b }
     private static func skipKey(_ b: String) -> String { "insertctx.skips." + b }
@@ -601,7 +601,7 @@ enum InsertionContext {
     private static func shouldSkipRead(bundleID: String?) -> Bool {
         migrateBansOnce()
         guard let b = bundleID else { return false }
-        let ud = UserDefaults.standard
+        let ud = AppDefaults.standard
         if isBrowser(b) {
             if ud.integer(forKey: failKey(b)) != 0 { ud.set(0, forKey: failKey(b)); ud.set(0, forKey: blankKey(b)) }
             return false
@@ -624,7 +624,7 @@ enum InsertionContext {
 
     private static func recordReadOutcome(bundleID: String?, _ outcome: ReadOutcome) {
         guard let b = bundleID else { return }
-        let ud = UserDefaults.standard
+        let ud = AppDefaults.standard
         switch outcome {
         case .success:
             ud.set(true, forKey: answeredKey(b))
@@ -664,7 +664,7 @@ enum InsertionContext {
     private static func migrateBansOnce() {
         guard !migrated else { return }
         migrated = true
-        let ud = UserDefaults.standard
+        let ud = AppDefaults.standard
         let flag = "insertctx.migrated.blankban"
         guard !ud.bool(forKey: flag) else { return }
         var cleared = 0

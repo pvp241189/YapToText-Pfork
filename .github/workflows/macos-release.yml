@@ -84,6 +84,8 @@ jobs:
           codesign --verify --verbose "$APP"
           BUNDLE_ID="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Contents/Info.plist")"
           test "$BUNDLE_ID" = "YapToText"
+          SANDBOX="$(codesign -d --entitlements :- "$APP" 2>/dev/null | /usr/libexec/PlistBuddy -c 'Print :com.apple.security.app-sandbox' /dev/stdin || true)"
+          test "$SANDBOX" = "false"
           file "$APP/Contents/MacOS/YapToText" | grep -q arm64
           test -f "$APP/Contents/Resources/Models/en-ru-uk.tzf"
           test -f "$APP/Contents/Resources/Models/silero_vad.onnx"
