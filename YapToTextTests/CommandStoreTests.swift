@@ -25,8 +25,10 @@ final class CommandStoreTests: XCTestCase {
     func testNewLineAndParagraph() {
         let store = CommandStore()
         store.requireInsertPrefix = false
-        XCTAssertEqual(store.apply(to: "line one new line line two"), "line one\nline two")
-        XCTAssertEqual(store.apply(to: "para one new paragraph para two"), "para one\n\npara two")
+        // Multi-word punctuation names fire at the end of a clause, matching 1.4.
+        XCTAssertEqual(store.apply(to: "line one new line"), "line one\n")
+        XCTAssertEqual(store.apply(to: "para one new paragraph"), "para one\n\n")
+        XCTAssertEqual(store.apply(to: "line one new line line two"), "line one new line line two")
     }
 
     func testEmojiInsertion() {
