@@ -71,6 +71,11 @@ enum AppStorage {
             || NSClassFromString("XCTestCase") != nil
     }
 
+    /// True when this process was pointed at a temporary data root.
+    static var isIsolatedLaunch: Bool {
+        explicitDataRoot() != nil
+    }
+
     private static let testDataRoot: URL = {
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("YapToText-xctest-\(ProcessInfo.processInfo.processIdentifier)", isDirectory: true)

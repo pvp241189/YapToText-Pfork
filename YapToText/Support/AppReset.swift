@@ -11,6 +11,8 @@ enum AppReset {
         // setting nudged during teardown would write the whole settings blob straight back.
         Persistence.writesSuspended = true
         AppSettings.writesSuspended = true
+        FilePreferences.writesSuspended = true
+        AppDefaults.stopSyncingAppKitPreferences()
         AppDelegate.shared?.state.controller.cancel()
 
         let fm = FileManager.default
@@ -25,9 +27,12 @@ enum AppReset {
             // The menu bar icon's slot is where the user dragged it, not app data: keep it, or
             // the fresh item lands at the hidden far-left end of a crowded menu bar.
             let slot = AppDefaults.standard.object(forKey: AppDelegate.statusPositionKey)
+            // Allow the intentional erase even though later teardown writes stay frozen.
+            FilePreferences.writesSuspended = false
             AppDefaults.standard.removePersistentDomain(forName: id)
             if let slot { AppDefaults.standard.set(slot, forKey: AppDelegate.statusPositionKey) }
             AppDefaults.standard.synchronize()
+            FilePreferences.writesSuspended = true
         }
         yapdiag("reset: erased app data (models \(includingModels ? "erased" : "kept")); relaunching")
         relaunch()

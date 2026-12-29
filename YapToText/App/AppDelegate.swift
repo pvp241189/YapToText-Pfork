@@ -82,6 +82,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// (2026-09-16 16:22). The later launch steps aside and brings the running copy forward,
     /// before it has initialised anything that could take that grant.
     func applicationWillFinishLaunching(_ notification: Notification) {
+        if AppStorage.isIsolatedLaunch {
+            disableWindowRestoration()
+        }
         // The unit-test host is this same bundle launched next to the real app; it must run.
         if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil || NSClassFromString("XCTestCase") != nil { return }
         let me = ProcessInfo.processInfo.processIdentifier
@@ -105,6 +108,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        if AppStorage.isIsolatedLaunch {
+            disableWindowRestoration()
+        }
         AppDefaults.startSyncingAppKitPreferences()
         // CRASH BREADCRUMBS for the diagnostics report (the sandbox cannot read macOS's
         // own crash logs, so the app keeps its own count): if the previous run never
@@ -1831,6 +1837,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSStatusBar.system.removeStatusItem(item)
         statusItem = nil
         reloadStatusItem()
+    }
+
+    /// Isolated launches must not persist AppKit window frames into the real
+    /// home preferences domain.
+    private func disableWindowRestoration() {
+        for window in NSApp.windows {
+            window.isRestorable = false
+        }
+        NotificationCenter.default.addObserver(
+            forName: NSWindow.didBecomeKeyNotification,
+            object: nil,
+            queue: .main
+        ) { note in
+            (note.object as? NSWindow)?.isRestorable = false
+        }
     }
 
     /// Where the status item ended up, for the log: a menu bar with no room hides it entirely.

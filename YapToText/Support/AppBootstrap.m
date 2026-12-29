@@ -7,8 +7,20 @@
 /// AppKit and macOS localization still read NSUserDefaults.standard, which for
 /// this non-sandboxed build is ~/Library/Preferences/YapToText.plist. The user's
 /// real settings live in the App Store container plist, so import that file
-/// before AppKit restores windows or picks a language, then keep the two copies
-/// aligned.
+/// before AppKit restores windows or picks a language.
+///
+/// Isolated launches (`YAPTOTEXT_DATA_ROOT` / `--yap-data-root`) must not read
+/// or write the real home preferences domain.
+
+static BOOL YapIsIsolatedLaunch(void) {
+    const char *env = getenv("YAPTOTEXT_DATA_ROOT");
+    if (env && env[0] != '\0') {
+        return YES;
+    }
+    NSArray<NSString *> *args = NSProcessInfo.processInfo.arguments;
+    NSUInteger idx = [args indexOfObject:@"--yap-data-root"];
+    return idx != NSNotFound && idx + 1 < args.count && args[idx + 1].length > 0;
+}
 
 static NSString *YapRealHome(void) {
     struct passwd *pw = getpwuid(getuid());
@@ -41,13 +53,23 @@ static NSString *YapPreferencesPath(void) {
 }
 
 static void YapImportPreferencesIntoStandardDefaults(void) {
+    if (YapIsIsolatedLaunch() || getenv("XCTestConfigurationFilePath") != NULL) {
+        return;
+    }
+    NSString *path = YapPreferencesPath();
+    NSFileManager *fm = NSFileManager.defaultManager;
+    if (![fm fileExistsAtPath:path]) {
+        return;
+    }
+    NSDictionary *plist = [NSDictionary dictionaryWithContentsOfFile:path];
+    if (plist == nil) {
+        // The file exists but could not be parsed. Leave both the container
+        // file and the process defaults untouched.
+        return;
+    }
     NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
     NSString *bundleID = NSBundle.mainBundle.bundleIdentifier ?: @"YapToText";
-    // Drop whatever cfprefsd has in the non-sandboxed home domain so leftover
-    // keys cannot leak into the container plist or an isolated test root.
     [defaults removePersistentDomainForName:bundleID];
-    NSString *path = YapPreferencesPath();
-    NSDictionary *plist = [NSDictionary dictionaryWithContentsOfFile:path];
     [plist enumerateKeysAndObjectsUsingBlock:^(id key, id obj, BOOL *stop) {
         if ([key isKindOfClass:[NSString class]] && obj != nil) {
             [defaults setObject:obj forKey:key];

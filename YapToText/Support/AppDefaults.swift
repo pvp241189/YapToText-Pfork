@@ -20,21 +20,43 @@ protocol DefaultsStoring: AnyObject {
 extension UserDefaults: DefaultsStoring {}
 
 /// Preferences stored in the App Store container plist, or in the isolated
-/// test root. cfprefsd ignores a redirected home directory, so this writes
-/// the plist file directly.
+/// test root. The container file is the source of truth. cfprefsd ignores a
+/// redirected home directory, so this writes the plist file directly.
 final class FilePreferences: DefaultsStoring {
     static let standard = FilePreferences(url: AppStorage.preferencesURL)
+
+    /// After Erase All Data, ignore later writes so teardown cannot restore
+    /// the wiped keys.
+    nonisolated(unsafe) static var writesSuspended = false
 
     private let url: URL
     private let lock = NSLock()
     private var values: [String: Any]
+    /// Keys this store has written or loaded. Absorb must not replace them
+    /// with a stale UserDefaults.standard value.
+    private var ownedKeys: Set<String>
+    /// True when the on-disk plist exists but could not be read or parsed.
+    /// Writes stay disabled so the original file is preserved.
+    private(set) var preservedUnreadableFile = false
     private var mirrorsStandardDefaults: Bool {
         url.standardizedFileURL == AppStorage.preferencesURL.standardizedFileURL
+            && !AppStorage.isIsolatedLaunch
     }
 
     init(url: URL) {
         self.url = url
-        self.values = Self.load(url)
+        switch Self.load(url) {
+        case .missing:
+            self.values = [:]
+            self.ownedKeys = []
+        case .loaded(let dict):
+            self.values = dict
+            self.ownedKeys = Set(dict.keys)
+        case .unreadable:
+            self.values = [:]
+            self.ownedKeys = []
+            self.preservedUnreadableFile = true
+        }
     }
 
     func object(forKey defaultName: String) -> Any? {
@@ -44,17 +66,22 @@ final class FilePreferences: DefaultsStoring {
 
     func set(_ value: Any?, forKey defaultName: String) {
         lock.lock()
+        guard canWriteLocked() else {
+            lock.unlock()
+            return
+        }
         if let value {
             values[defaultName] = value
         } else {
             values.removeValue(forKey: defaultName)
         }
-        let snapshot = values
+        ownedKeys.insert(defaultName)
+        persistLocked()
+        let shouldMirror = mirrorsStandardDefaults
         lock.unlock()
-        Self.save(snapshot, to: url)
-        // Keep AppKit / localization reads of UserDefaults.standard aligned with
-        // the container plist this store owns.
-        if mirrorsStandardDefaults {
+        // Mirror after unlocking so a defaults-change callback cannot deadlock
+        // on this store. Persistence itself stays serialized by the lock.
+        if shouldMirror {
             if let value {
                 UserDefaults.standard.set(value, forKey: defaultName)
             } else {
@@ -111,10 +138,18 @@ final class FilePreferences: DefaultsStoring {
     func removePersistentDomain(forName domainName: String) {
         guard domainName == Bundle.main.bundleIdentifier || domainName == "YapToText" else { return }
         lock.lock()
+        // Reset is allowed to replace even an unreadable file: the user asked
+        // to erase the domain. Keep the unreadable original beside it first.
+        if preservedUnreadableFile {
+            Self.preserveUnreadableCopy(of: url)
+            preservedUnreadableFile = false
+        }
         values = [:]
+        ownedKeys = []
+        persistLocked(force: true)
+        let shouldMirror = mirrorsStandardDefaults
         lock.unlock()
-        Self.save([:], to: url)
-        if mirrorsStandardDefaults, let id = Bundle.main.bundleIdentifier {
+        if shouldMirror, let id = Bundle.main.bundleIdentifier {
             UserDefaults.standard.removePersistentDomain(forName: id)
         }
     }
@@ -122,32 +157,53 @@ final class FilePreferences: DefaultsStoring {
     @discardableResult
     func synchronize() -> Bool {
         lock.lock()
-        let snapshot = values
+        guard canWriteLocked() else {
+            lock.unlock()
+            return false
+        }
+        persistLocked()
+        let shouldMirror = mirrorsStandardDefaults
         lock.unlock()
-        Self.save(snapshot, to: url)
-        if mirrorsStandardDefaults {
+        if shouldMirror {
             UserDefaults.standard.synchronize()
         }
         return true
     }
 
-    /// Pull AppKit keys from the process defaults into the container plist.
+    /// Pull only AppKit-owned keys from the process defaults. App keys stay
+    /// whatever the container plist last stored.
     func absorbStandardDefaults() {
-        guard let id = Bundle.main.bundleIdentifier,
+        guard mirrorsStandardDefaults,
+              let id = Bundle.main.bundleIdentifier,
               let domain = UserDefaults.standard.persistentDomain(forName: id) else { return }
         lock.lock()
+        defer { lock.unlock() }
+        guard canWriteLocked() else { return }
         var changed = false
-        for (key, value) in domain {
+        for (key, value) in domain where Self.isAppKitKey(key) {
             if !Self.plistEqual(values[key], value) {
                 values[key] = value
                 changed = true
             }
         }
-        let snapshot = values
-        lock.unlock()
         if changed {
-            Self.save(snapshot, to: url)
+            persistLocked()
         }
+    }
+
+    private func canWriteLocked() -> Bool {
+        if Self.writesSuspended { return false }
+        if preservedUnreadableFile { return false }
+        return true
+    }
+
+    private func persistLocked(force: Bool = false) {
+        if !force && !canWriteLocked() { return }
+        Self.save(values, to: url)
+    }
+
+    static func isAppKitKey(_ key: String) -> Bool {
+        key.hasPrefix("NS") || key.hasPrefix("com.apple.")
     }
 
     private static func plistEqual(_ lhs: Any?, _ rhs: Any) -> Bool {
@@ -155,13 +211,26 @@ final class FilePreferences: DefaultsStoring {
         return (lhs as AnyObject).isEqual(rhs)
     }
 
-    private static func load(_ url: URL) -> [String: Any] {
-        guard let data = try? Data(contentsOf: url),
-              let object = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil),
+    private enum LoadResult {
+        case missing
+        case loaded([String: Any])
+        case unreadable
+    }
+
+    private static func load(_ url: URL) -> LoadResult {
+        guard FileManager.default.fileExists(atPath: url.path) else { return .missing }
+        guard let data = try? Data(contentsOf: url) else { return .unreadable }
+        guard let object = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil),
               let dict = object as? [String: Any] else {
-            return [:]
+            return .unreadable
         }
-        return dict
+        return .loaded(dict)
+    }
+
+    private static func preserveUnreadableCopy(of url: URL) {
+        let backup = url.appendingPathExtension("unreadable")
+        try? FileManager.default.removeItem(at: backup)
+        try? FileManager.default.copyItem(at: url, to: backup)
     }
 
     private static func save(_ values: [String: Any], to url: URL) {
@@ -177,16 +246,27 @@ final class FilePreferences: DefaultsStoring {
 enum AppDefaults {
     static var standard: DefaultsStoring { FilePreferences.standard }
 
+    private static var syncObserver: NSObjectProtocol?
+
     /// AppKit writes window frames and similar keys to UserDefaults.standard.
-    /// Mirror those keys back into the container plist so every preference stays
-    /// in the same place the App Store build used.
+    /// Mirror only those AppKit keys back into the container plist. Isolated
+    /// launches never touch the real home preferences domain.
     static func startSyncingAppKitPreferences() {
-        NotificationCenter.default.addObserver(
+        guard !AppStorage.isIsolatedLaunch else { return }
+        guard syncObserver == nil else { return }
+        syncObserver = NotificationCenter.default.addObserver(
             forName: UserDefaults.didChangeNotification,
             object: UserDefaults.standard,
             queue: nil
         ) { _ in
             FilePreferences.standard.absorbStandardDefaults()
+        }
+    }
+
+    static func stopSyncingAppKitPreferences() {
+        if let syncObserver {
+            NotificationCenter.default.removeObserver(syncObserver)
+            self.syncObserver = nil
         }
     }
 }
