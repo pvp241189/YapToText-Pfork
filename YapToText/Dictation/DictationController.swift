@@ -1822,7 +1822,7 @@ final class DictationController {
         let keep = settings.saveHistory && settings.saveAudio
         let mode = marker.modeID.flatMap { modeStore.mode(withID: $0) } ?? activeMode
         yapdiag("recovery: found crashed session \(marker.audioFileName), transcribing")
-        UserDefaults.standard.set(true, forKey: "diag.lastUncleanMidDictation")
+        AppDefaults.standard.set(true, forKey: "diag.lastUncleanMidDictation")
         Task {
             // Anything under ~half a second of audio is a stray tap, not lost words.
             let duration: Double = (try? AVAudioFile(forReading: url)).map {
@@ -2634,7 +2634,7 @@ final class DictationController {
 
     private func setError(_ message: String) {
         lastError = message
-        let ud = UserDefaults.standard
+        let ud = AppDefaults.standard
         ud.set(ud.integer(forKey: "diag.errorCount") + 1, forKey: "diag.errorCount")
         ud.set(Date().timeIntervalSince1970, forKey: "diag.lastErrorAt")
         isScratchpadSession = false

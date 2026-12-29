@@ -28,8 +28,13 @@ mkdir -p "$ROOT/Vendor" "$OUT" "$MODELS"
 if [ ! -d "$SRC/.git" ]; then
   rm -rf "$SRC"
   git clone --filter=blob:none --sparse "$REPO" "$SRC"
-  git -C "$SRC" sparse-checkout set src include Cargo.toml LICENSE README.md
 fi
+# Cone-mode sparse-checkout only accepts directories. Git 2.56 rejects file
+# paths such as Cargo.toml unless --skip-checks is passed. Root files are
+# already present in cone mode, so request the source and header directories.
+# Re-apply on every run so a clone left behind by a failed sparse-checkout
+# still materializes src/ and include/.
+git -C "$SRC" sparse-checkout set src include
 git -C "$SRC" fetch --depth 1 origin "$PIN"
 git -C "$SRC" checkout --force "$PIN"
 ACTUAL="$(git -C "$SRC" rev-parse HEAD)"

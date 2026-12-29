@@ -82,6 +82,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// (2026-09-16 16:22). The later launch steps aside and brings the running copy forward,
     /// before it has initialised anything that could take that grant.
     func applicationWillFinishLaunching(_ notification: Notification) {
+        if AppStorage.isIsolatedLaunch {
+            disableWindowRestoration()
+        }
         // The unit-test host is this same bundle launched next to the real app; it must run.
         if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil || NSClassFromString("XCTestCase") != nil { return }
         let me = ProcessInfo.processInfo.processIdentifier
@@ -105,10 +108,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        if AppStorage.isIsolatedLaunch {
+            disableWindowRestoration()
+        }
+        AppDefaults.startSyncingAppKitPreferences()
         // CRASH BREADCRUMBS for the diagnostics report (the sandbox cannot read macOS's
         // own crash logs, so the app keeps its own count): if the previous run never
         // wrote its clean-exit marker, it died uncleanly - crash, force-quit, or power.
-        let ud = UserDefaults.standard
+        let ud = AppDefaults.standard
         if ud.object(forKey: "diag.cleanExit") != nil, ud.bool(forKey: "diag.cleanExit") == false {
             ud.set(ud.integer(forKey: "diag.uncleanExits") + 1, forKey: "diag.uncleanExits")
             ud.set(Date().timeIntervalSince1970, forKey: "diag.lastUncleanExit")
@@ -775,7 +782,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        UserDefaults.standard.set(true, forKey: "diag.cleanExit")
+        AppDefaults.standard.set(true, forKey: "diag.cleanExit")
         AppLanguage.launchReplacement()   // Restart Now: the new copy starts as this one quits
         // Stop any in-flight dictation cleanly (releases the recorder/engine, restores the
         // clipboard, hides the panel) before we clear anything.
@@ -1826,10 +1833,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             fromRight = screen.frame.width * 0.45
         }
         yapdiag("status: hidden with no window - rescuing to \(Int(fromRight)) pt from the right edge")
-        UserDefaults.standard.set(Double(fromRight), forKey: Self.statusPositionKey)
+        AppDefaults.standard.set(Double(fromRight), forKey: Self.statusPositionKey)
         NSStatusBar.system.removeStatusItem(item)
         statusItem = nil
         reloadStatusItem()
+    }
+
+    /// Isolated launches must not persist AppKit window frames into the real
+    /// home preferences domain.
+    private func disableWindowRestoration() {
+        for window in NSApp.windows {
+            window.isRestorable = false
+        }
+        NotificationCenter.default.addObserver(
+            forName: NSWindow.didBecomeKeyNotification,
+            object: nil,
+            queue: .main
+        ) { note in
+            (note.object as? NSWindow)?.isRestorable = false
+        }
     }
 
     /// Where the status item ended up, for the log: a menu bar with no room hides it entirely.

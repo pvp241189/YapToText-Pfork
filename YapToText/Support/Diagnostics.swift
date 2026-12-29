@@ -45,7 +45,7 @@ enum Diagnostics {
         lines.append("")
         // Stability breadcrumbs. The sandbox cannot read macOS's crash logs, so these are
         // the app's own counts; the real reports live in Console.app > Crash Reports.
-        let ud = UserDefaults.standard
+        let ud = AppDefaults.standard
         let unclean = ud.integer(forKey: "diag.uncleanExits")
         if unclean > 0 {
             let when = Date(timeIntervalSince1970: ud.double(forKey: "diag.lastUncleanExit"))

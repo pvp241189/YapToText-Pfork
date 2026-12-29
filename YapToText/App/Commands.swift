@@ -22,16 +22,39 @@ struct AppCommands: Commands {
                 .keyboardShortcut("y", modifiers: .command)
         }
 
-        CommandMenu("Dictation") {
-            Button("Toggle Dictation") { state.controller.toggle() }
+        // Scripts find this menu by exact English titles, including
+        // "Cancel Dictation". Keep every item verbatim so a translated UI
+        // cannot rename them.
+        CommandMenu(Text(verbatim: "Dictation")) {
+            Button {
+                state.controller.toggle()
+            } label: {
+                Text(verbatim: "Toggle Dictation")
+            }
                 .keyboardShortcut(.space, modifiers: [.command, .option])
-            Button("Pause / Resume") { state.controller.togglePause() }
+            Button {
+                state.controller.togglePause()
+            } label: {
+                Text(verbatim: "Pause / Resume")
+            }
                 .keyboardShortcut("p", modifiers: [.command, .option])
-            Button("Cancel Dictation") { state.controller.cancel() }
+            Button {
+                state.controller.cancel()
+            } label: {
+                Text(verbatim: "Cancel Dictation")
+            }
                 .keyboardShortcut(.escape, modifiers: .command)
-            Button("Cycle Mode") { state.controller.cycleMode() }
+            Button {
+                state.controller.cycleMode()
+            } label: {
+                Text(verbatim: "Cycle Mode")
+            }
                 .keyboardShortcut("m", modifiers: [.command, .option])
-            Button("Regenerate Last") { state.controller.regenerateLast() }
+            Button {
+                state.controller.regenerateLast()
+            } label: {
+                Text(verbatim: "Regenerate Last")
+            }
                 .keyboardShortcut("r", modifiers: [.command, .shift])
                 .disabled(!state.controller.canRegenerateLast)
         }

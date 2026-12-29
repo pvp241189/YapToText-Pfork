@@ -27,7 +27,7 @@ enum PresetPorter {
                 bundle.stores[file] = text
             }
         }
-        if let data = UserDefaults.standard.data(forKey: settingsKey) {
+        if let data = AppDefaults.standard.data(forKey: settingsKey) {
             bundle.settings = String(data: data, encoding: .utf8)
         }
         let panel = NSSavePanel()
@@ -59,7 +59,7 @@ enum PresetPorter {
             try? Data(text.utf8).write(to: Persistence.url(file))
         }
         if let settings = bundle.settings {
-            UserDefaults.standard.set(Data(settings.utf8), forKey: settingsKey)
+            AppDefaults.standard.set(Data(settings.utf8), forKey: settingsKey)
         }
         relaunch()
     }

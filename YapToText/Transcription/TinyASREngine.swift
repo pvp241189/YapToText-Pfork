@@ -128,6 +128,13 @@ final class TinyASREngine: TranscriptionEngine, @unchecked Sendable {
             self.lock.lock(); defer { self.lock.unlock() }
             return self.cancelled
         }
+        let peak = Double(WhisperEngine.peakWindowRMS(audio))
+        WhisperEngine.lastMeasuredPeak = peak
+        let analysis = SpeechEnhancer.analyze(audio, sampleRate: TinyASREngine.sampleRate)
+        let speech = Double(max(analysis.speechLevel, 1e-6))
+        let floor = Double(max(analysis.noiseFloor, 1e-6))
+        let snrDB = 20 * log10(speech / floor)
+        InputHealth.record(snrDB: snrDB, peak: peak)
         return try await Task.detached(priority: .userInitiated) {
             try TinyASREngine.transcribe(audio: audio, language: lang, contextTitle: bias, isCancelled: isCancelled)
         }.value

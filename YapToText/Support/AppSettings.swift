@@ -551,7 +551,7 @@ final class AppSettings {
     var hasCompletedOnboarding: Bool { didSet { save() } }
 
     @ObservationIgnored private var isLoading = false
-    @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private let defaults: DefaultsStoring
     @ObservationIgnored private static let defaultsKey = "com.ryleighnewman.YapToText.settings"
 
     struct Snapshot: Codable {
@@ -669,7 +669,7 @@ final class AppSettings {
         var hasCompletedOnboarding: Bool
     }
 
-    init(defaults: UserDefaults = .standard) {
+    init(defaults: DefaultsStoring = AppDefaults.standard) {
         self.defaults = defaults
         isLoading = true
         let loaded: Snapshot? = {

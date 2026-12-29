@@ -39,7 +39,7 @@ enum RatingPrompt {
 
     /// Called once per finished dictation. Cheap: three defaults reads before any counting.
     static func considerAfterDictation(history: HistoryStore, controller: DictationController, force: Bool = false) {
-        let ud = UserDefaults.standard
+        let ud = AppDefaults.standard
         if ud.object(forKey: firstUseKey) == nil { ud.set(Date(), forKey: firstUseKey) }
         guard force || eligible(history: history, ud: ud) else { return }
         // A beat after the words land, so the ask never competes with the insert.
@@ -49,7 +49,7 @@ enum RatingPrompt {
         }
     }
 
-    private static func eligible(history: HistoryStore, ud: UserDefaults) -> Bool {
+    private static func eligible(history: HistoryStore, ud: DefaultsStoring) -> Bool {
         guard isAppStoreBuild, !ud.bool(forKey: doneKey), window == nil else { return false }
         guard ud.integer(forKey: shownKey) < maxAsks else { ud.set(true, forKey: doneKey); return false }
         if let last = ud.object(forKey: lastKey) as? Date,
@@ -62,7 +62,7 @@ enum RatingPrompt {
 
     static func present() {
         guard window == nil else { return }
-        let ud = UserDefaults.standard
+        let ud = AppDefaults.standard
         ud.set(ud.integer(forKey: shownKey) + 1, forKey: shownKey)
         ud.set(Date(), forKey: lastKey)
         yapdiag("rating: asking (shown \(ud.integer(forKey: shownKey)) of \(maxAsks))")
@@ -93,7 +93,7 @@ enum RatingPrompt {
     }
 
     private static func markDone() {
-        UserDefaults.standard.set(true, forKey: doneKey)
+        AppDefaults.standard.set(true, forKey: doneKey)
         yapdiag("rating: rate tapped, review request handed to StoreKit")
     }
 

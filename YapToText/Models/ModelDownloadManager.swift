@@ -4,8 +4,8 @@ import Observation
 import AppKit
 
 extension Persistence {
-    /// Downloaded models live here. Under the App Sandbox this resolves inside the app's
-    /// data container, so it survives app updates and is never inside the .app bundle.
+    /// Downloaded models live here. This local build keeps the App Store container
+    /// Models folder so existing Whisper and Phi files are found in place.
     static var modelsDirectory: URL {
         let dir = directory.appendingPathComponent("Models", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)

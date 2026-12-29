@@ -21,9 +21,7 @@ func yapdiag(_ message: @autoclosure () -> String) {
 enum YapDiagFile {
     private static let queue = DispatchQueue(label: "yapdiag.file")
     private static let url: URL? = {
-        guard let lib = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask).first else { return nil }
-        let dir = lib.appendingPathComponent("Logs", isDirectory: true)
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let dir = AppStorage.logsDirectory
         return dir.appendingPathComponent("yapdiag.log")
     }()
     private static let stamp: DateFormatter = {
