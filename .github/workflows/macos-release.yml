@@ -12,7 +12,6 @@ jobs:
   build:
     # Intel macOS 26 runners currently acquire more reliably than Apple silicon
     # runners, and they ship Xcode 26.6. The app itself is still built for arm64.
-    # Retriggered after hosted-runner acquisition failures on 2026-12-29.
     runs-on: macos-26-intel
     timeout-minutes: 90
     steps:
@@ -35,11 +34,18 @@ jobs:
       - name: Install current stable Rust
         run: |
           set -euo pipefail
+          # macos-26 images already ship rustup, but not always ~/.cargo/env.
+          export PATH="$HOME/.cargo/bin:/usr/local/cargo/bin:/opt/homebrew/bin:$PATH"
+          if [ -f "$HOME/.cargo/env" ]; then
+            # shellcheck disable=SC1091
+            . "$HOME/.cargo/env"
+          fi
           if ! command -v rustup >/dev/null 2>&1; then
             curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain stable
+            export PATH="$HOME/.cargo/bin:$PATH"
           fi
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
-          . "$HOME/.cargo/env"
+          echo "/usr/local/cargo/bin" >> "$GITHUB_PATH"
           rustup toolchain install stable
           rustup default stable
           rustup target add aarch64-apple-darwin x86_64-apple-darwin
