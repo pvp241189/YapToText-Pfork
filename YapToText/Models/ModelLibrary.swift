@@ -49,7 +49,7 @@ final class ModelLibrary {
     /// The first Whisper speech model that is actually on disk, so dictation still works when
     /// the selected one is missing. nil = nothing downloaded yet.
     func catalogFallbackWhisperURL() -> (url: URL, name: String)? {
-        for model in speechModels where model.runtime != .apple {
+        for model in speechModels where model.runtime == .whisperCpp {
             if let url = downloads.localURL(for: model) { return (url, model.displayName) }
         }
         return nil

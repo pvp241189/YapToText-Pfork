@@ -34,10 +34,19 @@ final class ModelDownloadManager {
         guard let fileName = model.fileName else { return nil }
         // Shipped inside the app bundle (Contents/Resources/Models): ready to use with no download,
         // and it survives sandbox resets. Checked first so bundled models always resolve.
-        if let bundled = bundledURL(fileName) { return bundled }
+        if let bundled = bundledURL(fileName) {
+            if model.runtime == .tinyasr, bundledURL(TinyASREngine.vadFileName) == nil { return nil }
+            return bundled
+        }
         // Otherwise a user download in the sandbox container.
         let url = Persistence.modelsDirectory.appendingPathComponent(fileName)
-        return FileManager.default.fileExists(atPath: url.path) ? url : nil
+        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+        if model.runtime == .tinyasr {
+            let vad = Persistence.modelsDirectory.appendingPathComponent(TinyASREngine.vadFileName)
+            let bundledVAD = bundledURL(TinyASREngine.vadFileName)
+            if bundledVAD == nil && !FileManager.default.fileExists(atPath: vad.path) { return nil }
+        }
+        return url
     }
 
     private func bundledURL(_ fileName: String) -> URL? {

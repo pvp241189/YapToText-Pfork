@@ -1581,8 +1581,13 @@ final class DictationController {
     func warmSpeechModel() {
         guard Date() >= suppressModelWarmUntil else { return }
         let modelID = resolvedSpeechModelID(for: activeMode)
-        guard let model = models.model(id: modelID), model.runtime != .apple,
-              let url = models.downloads.localURL(for: model) else { return }
+        guard let model = models.model(id: modelID), model.runtime != .apple else { return }
+        if model.runtime == .tinyasr {
+            TinyASREngine.warm()
+            scheduleModelCooldown()
+            return
+        }
+        guard model.runtime == .whisperCpp, let url = models.downloads.localURL(for: model) else { return }
         WhisperEngine.warmContext(at: url.path)
         // The re-warmed model must not become PERMANENTLY resident: the eviction clock
         // restarts, exactly as it does after a dictation. Without this, one keystroke
@@ -1614,85 +1619,105 @@ final class DictationController {
     /// Whisper. Nothing may re-derive this from settings independently.
     func resolvedWhisperModel(for mode: Mode) -> (model: ModelInfo, url: URL)? {
         let modelID = resolvedSpeechModelID(for: mode)
-        guard let model = models.model(id: modelID), model.runtime != .apple,
+        guard let model = models.model(id: modelID), model.runtime == .whisperCpp,
               let url = models.downloads.localURL(for: model) else { return nil }
         return (model, url)
     }
 
-    /// One line for the launch log and the diagnostics report: which Whisper file would run
+    /// One line for the launch log and the diagnostics report: which speech engine would run
     /// right now, or "none" when no model is on disk.
     var resolvedSpeechEngineDescription: String {
-        resolvedWhisperModel(for: activeMode).map { "whisper:\($0.model.id)" } ?? "none"
+        let modelID = resolvedSpeechModelID(for: activeMode)
+        if let model = models.model(id: modelID), model.runtime == .tinyasr, TinyASREngine.modelsAvailable() {
+            let locale = activeMode.localeIdentifier ?? settings.localeIdentifier
+            if TinyASRLanguage.code(from: locale) != nil { return "tinyasr:\(model.id)" }
+        }
+        return resolvedWhisperModel(for: activeMode).map { "whisper:\($0.model.id)" } ?? (TinyASREngine.modelsAvailable() ? "tinyasr:\(TinyASREngine.modelID)" : "none")
+    }
+
+    /// Dictionary terms plus recent vocabulary, in the same comma-separated form Whisper
+    /// already receives as promptBias. TinyASR gets the same string as its context title.
+    private func vocabularyBias(for mode: Mode) -> String? {
+        var terms: [String] = []
+        if let dict = vocabulary.primingPrompt(dictionaryIDs: mode.dictionaryIDs) {
+            var body = dict.hasPrefix("Glossary:") ? String(dict.dropFirst("Glossary:".count)) : dict
+            if body.hasSuffix(".") { body.removeLast() }
+            terms = body.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        }
+        let recent = history.recentDistinctiveTerms()
+        var seenTerm = Set(terms.map { $0.lowercased() })
+        for t in recent where seenTerm.insert(t.lowercased()).inserted { terms.append(t) }
+        if commands.isEnabled {
+            let names = commands.commands(in: .punctuation).filter(\.enabled)
+                .flatMap(\.triggers)
+                .filter { $0.split(whereSeparator: { $0.isWhitespace }).count >= 2 }
+            for t in names where seenTerm.insert(t.lowercased()).inserted { terms.append(t) }
+        }
+        var kept: [String] = []
+        var budget = 0
+        for t in terms {
+            let cost = t.count + 2
+            if budget + cost > 200 { break }
+            kept.append(t); budget += cost
+        }
+        let bias: String? = kept.isEmpty ? nil : kept.joined(separator: ", ") + "."
+        if let bias { yapdiag("makeEngine: primed \(bias.count) chars (recent: \(recent.joined(separator: "|")))") }
+        return bias
+    }
+
+    private func makeWhisperEngine(url: URL, name: String, bias: String?) -> WhisperEngine {
+        let engine = WhisperEngine(modelURL: url, modelName: name)
+        engine.livePreview = settings.livePreviewEnabled
+        engine.promptBias = bias
+        return engine
     }
 
     private func makeEngine(for mode: Mode) -> TranscriptionEngine {
         let modelID = resolvedSpeechModelID(for: mode)
-        do {
-            // Only hand off to whisper when the selected file is actually on disk; otherwise
-            // any other downloaded Whisper model stands in, so dictation keeps working while
-            // the chosen one downloads.
-            if let (model, url) = resolvedWhisperModel(for: mode) {
-                yapdiag("makeEngine: WHISPER \(model.displayName) at \(url.path)")
-                let engine = WhisperEngine(modelURL: url, modelName: model.displayName)
-                engine.livePreview = settings.livePreviewEnabled
-                // VOCABULARY PRIMING: bias Whisper toward the user's own words up front, so it
-                // hears names/jargon right instead of the dictionary only fixing them afterward.
-                // Dictionary terms plus the LIVE working vocabulary: distinctive words and
-                // repeated phrases from the last few dictations, so a term you just used
-                // is heard correctly the next time you say it.
-                // Dictionary terms first (the user asked for those explicitly), recent terms
-                // after, under ONE 200-character budget for the whole prompt. whisper.cpp
-                // keeps the TAIL of an over-long initial_prompt, so an unbudgeted append
-                // could push the user's own dictionary out in favor of last week's chatter.
-                // And only the trailing terminator is stripped: the old whole-string
-                // replacingOccurrences(".") deleted the dots INSIDE terms like "v1.3.1" or
-                // "Dr. Ng" and primed Whisper toward the very misspelling the entry fixes.
-                var terms: [String] = []
-                if let dict = vocabulary.primingPrompt(dictionaryIDs: mode.dictionaryIDs) {
-                    var body = dict.hasPrefix("Glossary:") ? String(dict.dropFirst("Glossary:".count)) : dict
-                    if body.hasSuffix(".") { body.removeLast() }
-                    terms = body.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-                }
-                let recent = history.recentDistinctiveTerms()
-                var seenTerm = Set(terms.map { $0.lowercased() })
-                for t in recent where seenTerm.insert(t.lowercased()).inserted { terms.append(t) }
-                // Spoken punctuation NAMES last: the decoder must hear "exclamation point"
-                // as those exact words for the command to fire, and in a noisy room it was
-                // hearing "exclusive night". Only multi-word punctuation triggers (the ones
-                // that fire without the insert prefix), only when commands are on.
-                if commands.isEnabled {
-                    let names = commands.commands(in: .punctuation).filter(\.enabled)
-                        .flatMap(\.triggers)
-                        .filter { $0.split(whereSeparator: { $0.isWhitespace }).count >= 2 }
-                    for t in names where seenTerm.insert(t.lowercased()).inserted { terms.append(t) }
-                }
-                var kept: [String] = []
-                var budget = 0
-                for t in terms {
-                    let cost = t.count + 2
-                    if budget + cost > 200 { break }
-                    kept.append(t); budget += cost
-                }
-                // No "Glossary:" prefix. A "Label: words" prime taught the decoder that shape,
-                // and with the user's name in the list it opened dictations with "Ryleigh:",
-                // "Ryannick:", "Reinhardt:" (Sep 12 to 16, 2026). A plain comma list reads as a
-                // prior sentence, which is all the prime is meant to be.
-                let bias: String? = kept.isEmpty ? nil : kept.joined(separator: ", ") + "."
+        let locale = mode.localeIdentifier ?? settings.localeIdentifier
+        let bias = vocabularyBias(for: mode)
+
+        if let model = models.model(id: modelID), model.runtime == .tinyasr {
+            if TinyASREngine.modelsAvailable(), TinyASRLanguage.code(from: locale) != nil {
+                yapdiag("makeEngine: TINYASR \(model.displayName) lang=\(locale)")
+                let engine = TinyASREngine(modelName: model.displayName)
                 engine.promptBias = bias
-                if let bias { yapdiag("makeEngine: primed \(bias.count) chars (recent: \(recent.joined(separator: "|")))") }
                 return engine
             }
-            yapdiag("makeEngine: model \(modelID) selected but NOT on disk")
+            let reason: String
+            if !TinyASREngine.modelsAvailable() {
+                reason = String(localized: "TinyASR models are missing. Using Whisper instead.")
+            } else {
+                reason = String(localized: "TinyASR supports English, Russian, and Ukrainian. Using Whisper for this language.")
+            }
+            yapdiag("makeEngine: TinyASR unavailable for locale \(locale); falling back to Whisper")
+            flashStatus(reason)
         }
-        // Whisper is the only speech engine. Reach for ANY downloaded Whisper model rather
-        // than dead-ending, and log which one took over so a mishearing is traceable.
+
+        // Only hand off to whisper when the selected file is actually on disk; otherwise
+        // any other downloaded Whisper model stands in, so dictation keeps working while
+        // the chosen one downloads.
+        if let (model, url) = resolvedWhisperModel(for: mode) {
+            yapdiag("makeEngine: WHISPER \(model.displayName) at \(url.path)")
+            return makeWhisperEngine(url: url, name: model.displayName, bias: bias)
+        }
+        yapdiag("makeEngine: model \(modelID) selected but NOT on disk")
+
+        // Reach for ANY downloaded Whisper model rather than dead-ending, and log which
+        // one took over so a mishearing is traceable.
         if let fallback = models.catalogFallbackWhisperURL() {
             yapdiag("makeEngine: WHISPER fallback \(fallback.name) at \(fallback.url.path)")
-            let engine = WhisperEngine(modelURL: fallback.url, modelName: fallback.name)
-            engine.livePreview = settings.livePreviewEnabled
+            return makeWhisperEngine(url: fallback.url, name: fallback.name, bias: bias)
+        }
+        // A CI / Homebrew build may ship TinyASR without the large Whisper files. Use it
+        // when the current language is one the bundled model can recognize.
+        if TinyASREngine.modelsAvailable(), TinyASRLanguage.code(from: locale) != nil {
+            yapdiag("makeEngine: no Whisper model on disk; using bundled TinyASR")
+            let engine = TinyASREngine()
+            engine.promptBias = bias
             return engine
         }
-        yapdiag("makeEngine: no Whisper model on disk at all")
+        yapdiag("makeEngine: no speech model on disk at all")
         return UnavailableEngine(message: String(localized: "No speech model is installed. Download one on the AI Models page."))
     }
 
@@ -2072,6 +2097,7 @@ final class DictationController {
             }
             guard let self, !Task.isCancelled, !self.isBusy else { return }
             WhisperEngine.evictCachedContext()
+            TinyASREngine.evictCachedModels()
             LlamaEngine.evictCachedModel()
             yapdiag("energy: models unloaded after \(seconds)s idle")
         }

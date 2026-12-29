@@ -20,6 +20,14 @@ enum ModelCatalog {
                   languages: String(localized: "Multilingual"), sizeMB: 0, quality: 5, speed: 4,
                   downloadURL: nil, fileName: nil, runtime: .apple, license: String(localized: "Apple system")),
 
+        // MARK: Speech - TinyASR (bundled en-ru-uk + Silero VAD)
+        ModelInfo(id: "tinyasr-en-ru-uk", displayName: String(localized: "TinyASR (English, Russian, Ukrainian)"),
+                  provider: "Telegram / TinyASR",
+                  kind: .speech, summary: String(localized: "Fast on-device TinyASR with the bundled English, Russian, and Ukrainian model. Works offline."),
+                  languages: String(localized: "English, Russian, Ukrainian"), sizeMB: 39, quality: 4, speed: 5,
+                  downloadURL: nil, fileName: "en-ru-uk.tzf",
+                  runtime: .tinyasr, license: "Apache-2.0"),
+
         // MARK: Speech - whisper.cpp GGML (Hugging Face ggerganov/whisper.cpp)
         ModelInfo(id: "whisper-tiny-en", displayName: String(localized: "Whisper Tiny (English)"), provider: "OpenAI / whisper.cpp",
                   kind: .speech, summary: String(localized: "Fastest, lowest accuracy. Good for quick notes on older Macs."),

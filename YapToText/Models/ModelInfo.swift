@@ -10,6 +10,7 @@ enum ModelRuntime: String, Codable {
     case whisperCpp      // whisper.cpp GGML/GGUF single-file
     case llamaCpp        // llama.cpp GGUF single-file
     case mlx             // Apple MLX (multi-file repo)
+    case tinyasr         // TinyASR TZF + Silero VAD, bundled for offline use
 }
 
 /// A model the user can choose. Built-in Apple engines have no download; everything else

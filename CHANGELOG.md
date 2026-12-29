@@ -2,6 +2,10 @@
 
 Newest first. The build number is in parentheses; the Mac App Store and Homebrew ship the same build.
 
+## Unreleased
+
+- TinyASR is available as an optional speech model next to Whisper. The bundled English/Russian/Ukrainian model and Silero VAD work offline. Pick it on the AI Models page. Unsupported languages fall back to Whisper.
+
 ## 1.5.4
 
 - YapToText is now in 27 languages: English, then Arabic, Chinese (Simplified and Traditional), Czech, Danish, Dutch, Finnish, French, German, Hebrew, Hungarian, Indonesian, Italian, Japanese, Korean, Norwegian, Polish, Portuguese (Brazil), Russian, Slovak, Spanish, Swedish, Thai, Turkish, Ukrainian, and Vietnamese. Pick one in Settings > General, or let it follow your Mac
