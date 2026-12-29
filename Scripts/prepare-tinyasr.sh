@@ -38,30 +38,41 @@ if [ "$ACTUAL" != "$PIN" ]; then
   exit 1
 fi
 
-# Host arch: CI and the user's Mac are arm64; keep the local machine arch otherwise.
-ARCH="$(uname -m)"
-TARGET=""
-case "$ARCH" in
-  arm64|aarch64) TARGET="aarch64-apple-darwin" ;;
-  x86_64)
-    if [ "$(uname -s)" = "Darwin" ]; then TARGET="x86_64-apple-darwin"; fi
-    ;;
-esac
+build_darwin_target() {
+  local target="$1"
+  rustup target add "$target" >/dev/null
+  (cd "$SRC" && cargo build --release --features c-api --target "$target")
+  local lib="$SRC/target/$target/release/libtinyasr.a"
+  if [ ! -f "$lib" ]; then
+    echo "error: TinyASR static library was not produced at $lib" >&2
+    exit 1
+  fi
+  printf '%s\n' "$lib"
+}
 
-if [ -n "$TARGET" ] && [ "$(uname -s)" = "Darwin" ]; then
-  rustup target add "$TARGET" >/dev/null
-  (cd "$SRC" && cargo build --release --features c-api --target "$TARGET")
-  LIB="$SRC/target/$TARGET/release/libtinyasr.a"
+if [ "$(uname -s)" = "Darwin" ]; then
+  ARM_LIB="$(build_darwin_target aarch64-apple-darwin)"
+  cp -f "$ARM_LIB" "$OUT/libtinyasr-arm64.a"
+  if [ "$(uname -m)" = "x86_64" ]; then
+    HOST_LIB="$(build_darwin_target x86_64-apple-darwin)"
+    cp -f "$HOST_LIB" "$OUT/libtinyasr-host.a"
+  else
+    cp -f "$ARM_LIB" "$OUT/libtinyasr-host.a"
+  fi
+  # Default link library is the arm64 slice the shipped app needs.
+  cp -f "$OUT/libtinyasr-arm64.a" "$OUT/libtinyasr.a"
 else
   (cd "$SRC" && cargo build --release --features c-api)
   LIB="$SRC/target/release/libtinyasr.a"
+  if [ ! -f "$LIB" ]; then
+    echo "error: TinyASR static library was not produced at $LIB" >&2
+    exit 1
+  fi
+  cp -f "$LIB" "$OUT/libtinyasr.a"
+  cp -f "$LIB" "$OUT/libtinyasr-host.a"
+  cp -f "$LIB" "$OUT/libtinyasr-arm64.a"
 fi
 
-if [ ! -f "$LIB" ]; then
-  echo "error: TinyASR static library was not produced at $LIB" >&2
-  exit 1
-fi
-cp -f "$LIB" "$OUT/libtinyasr.a"
 mkdir -p "$OUT/include"
 cp -f "$SRC/include/tinyasr.h" "$OUT/include/tinyasr.h"
 cp -f "$SRC/LICENSE" "$OUT/TINYASR-LICENSE"

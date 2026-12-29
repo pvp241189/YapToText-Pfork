@@ -1,20 +1,18 @@
 name: macOS Release
 
 on:
-  push:
-    branches:
-      - main
-      - "cursor/**"
   pull_request:
   workflow_dispatch:
 
 concurrency:
-  group: macos-release-${{ github.workflow }}-${{ github.ref }}
+  group: macos-release-${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}
   cancel-in-progress: true
 
 jobs:
   build:
-    runs-on: macos-26
+    # Intel macOS 26 runners currently acquire far more reliably than Apple silicon
+    # runners, and they ship Xcode 26.6. The app itself is still built for arm64.
+    runs-on: macos-26-intel
     timeout-minutes: 90
     steps:
       - name: Checkout
@@ -23,7 +21,7 @@ jobs:
       - name: Select Xcode 26+
         run: |
           set -euo pipefail
-          sudo xcode-select -s /Applications/Xcode.app
+          sudo xcode-select -s /Applications/Xcode_26.6.app || sudo xcode-select -s /Applications/Xcode.app
           xcodebuild -version
           python3 - <<'PY'
           import subprocess, re, sys
@@ -43,6 +41,7 @@ jobs:
           . "$HOME/.cargo/env"
           rustup toolchain install stable
           rustup default stable
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
           rustc --version
           cargo --version
 
@@ -55,11 +54,12 @@ jobs:
       - name: Build Release arm64
         run: |
           set -euo pipefail
+          cp -f Vendor/tinyasr-build/libtinyasr-arm64.a Vendor/tinyasr-build/libtinyasr.a
           xcodebuild \
             -project YapToText.xcodeproj \
             -scheme YapToText \
             -configuration Release \
-            -destination "platform=macOS,arch=arm64" \
+            -destination "generic/platform=macOS" \
             -derivedDataPath build \
             ARCHS=arm64 \
             ONLY_ACTIVE_ARCH=NO \
@@ -76,6 +76,7 @@ jobs:
           codesign --verify --verbose "$APP"
           BUNDLE_ID="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Contents/Info.plist")"
           test "$BUNDLE_ID" = "YapToText"
+          file "$APP/Contents/MacOS/YapToText" | grep -q arm64
           test -f "$APP/Contents/Resources/Models/en-ru-uk.tzf"
           test -f "$APP/Contents/Resources/Models/silero_vad.onnx"
           test -f "$APP/Contents/Resources/Licenses/TinyASR-LICENSE"
@@ -88,13 +89,14 @@ jobs:
       - name: Unit tests
         run: |
           set -euo pipefail
+          # Tests execute on the Intel runner, so link the host TinyASR slice.
+          cp -f Vendor/tinyasr-build/libtinyasr-host.a Vendor/tinyasr-build/libtinyasr.a
           xcodebuild \
             -project YapToText.xcodeproj \
             -scheme YapToText \
             -configuration Debug \
-            -destination "platform=macOS,arch=arm64" \
+            -destination "platform=macOS" \
             -derivedDataPath build \
-            ARCHS=arm64 \
             CODE_SIGN_IDENTITY="-" \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGNING_ALLOWED=YES \
@@ -109,7 +111,7 @@ jobs:
             "https://commons.wikimedia.org/wiki/Special:FilePath/Ru,%20Википедия,%20свободная%20энциклопедия.ogg"
           afconvert -f WAVE -d LEI16@16000 -c 1 "$SAMPLE_OGG" "$SAMPLE_WAV"
           cc -O2 -I Vendor/tinyasr-build/include -o tinyasr-smoke Scripts/tinyasr-smoke.c \
-            Vendor/tinyasr-build/libtinyasr.a -lc++ -lpthread
+            Vendor/tinyasr-build/libtinyasr-host.a -lc++ -lpthread
           ./tinyasr-smoke Vendor/tinyasr-models/en-ru-uk.tzf Vendor/tinyasr-models/silero_vad.onnx "$SAMPLE_WAV" ru | tee smoke.out
           grep -E "Википед|энциклопед|свободн" smoke.out
 
